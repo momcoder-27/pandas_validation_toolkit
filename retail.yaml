@@ -1,0 +1,39 @@
+tables:
+  orders:
+    file: orders.csv
+    key: [invoice_no, line_no]
+    rules:
+      - {name: orders_schema, type: schema, severity: error, expected: [invoice_no, line_no, order_date, ship_date, customer_id, product_code, quantity, unit_price, discount, line_total, status]}
+      - {name: orders_not_empty, type: min_rows, severity: error, min: 1}
+      - {name: invoice_present, type: not_null, severity: error, column: invoice_no}
+      - {name: invoice_format, type: regex, severity: error, column: invoice_no, pattern: 'INV\d{8}'}
+      - {name: line_unique, type: unique, severity: error, columns: [invoice_no, line_no]}
+      - {name: quantity_is_int, type: dtype, severity: error, column: quantity, dtype: int}
+      - {name: quantity_positive, type: range, severity: error, column: quantity, min: 1, max: 1000}
+      - {name: discount_range, type: range, severity: warning, column: discount, min: 0, max: 0.5}
+      - {name: order_date_valid, type: dtype, severity: error, column: order_date, dtype: date}
+      - {name: order_date_not_future, type: not_future, severity: error, column: order_date}
+      - {name: orders_fresh, type: freshness, severity: error, column: order_date, max_age_days: 2}
+      - {name: customer_present, type: not_null, severity: warning, column: customer_id}
+      - {name: customer_exists, type: foreign_key, severity: error, column: customer_id, ref_table: customers, ref_column: customer_id}
+      - {name: product_exists, type: foreign_key, severity: error, column: product_code, ref_table: products, ref_column: product_code}
+      - {name: status_allowed, type: allowed_values, severity: error, column: status, values: [Placed, Shipped, Cancelled]}
+      - {name: ship_after_order, type: compare, severity: error, left: ship_date, op: '>=', right: order_date, as_type: date}
+      - {name: shipped_has_date, type: required_if, severity: warning, column: ship_date, when_column: status, equals: Shipped}
+      - {name: line_total_matches, type: line_total, severity: error, result: line_total, factors: [quantity, unit_price], discount: discount, tolerance: 0.011}
+  customers:
+    file: customers.csv
+    key: [customer_id]
+    rules:
+      - {name: customer_id_unique, type: unique, severity: error, column: customer_id}
+      - {name: customer_id_format, type: regex, severity: error, column: customer_id, pattern: 'C\d{5}'}
+      - {name: email_format, type: regex, severity: warning, column: email, pattern: '[^@\s]+@[^@\s]+\.[A-Za-z]{2,}'}
+      - {name: name_length, type: string_length, severity: warning, column: name, min: 2, max: 80}
+      - {name: signup_date_valid, type: dtype, severity: warning, column: signup_date, dtype: date}
+  products:
+    file: products.csv
+    key: [product_code]
+    rules:
+      - {name: product_code_unique, type: unique, severity: error, column: product_code}
+      - {name: product_code_format, type: regex, severity: error, column: product_code, pattern: 'PRD-\d{4}'}
+      - {name: price_positive, type: range, severity: error, column: unit_price, min: 0.01}
